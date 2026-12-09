@@ -1,0 +1,77 @@
+services:
+  swag:
+    image: lscr.io/linuxserver/swag
+    container_name: swag
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - PUID=${PUID}
+      - PGID=${PGID}
+      - TZ=${TZ}
+      - URL=DeutscherFuchs.kitek-pg.ru
+      - SUBDOMAINS=api1,api2
+      - VALIDATION=http
+    volumes:
+      - ./swag:/config
+    ports:
+      - "443:443"
+      - "80:80" # optional
+    restart: unless-stopped
+    networks:
+      - app1
+      - app2
+      - api1
+      - api2
+
+  feedback-api:
+    build:
+      context: ./feedback-api
+      dockerfile: Dockerfile
+    container_name: feedback-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT_FEEDBACK_BACKEND}
+      DATA_DIR: /app/data
+      JWT_SECRET: ${JWT_SECRET_FEEDBACK_BACKEND}
+    volumes:
+      - ./feedback-api:/app/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) +
+          '/api/stats').then(r => process.exit(r.ok ? 0 : 1)).catch(() =>
+          process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - api1
+
+
+  marketplace-api:
+    build:
+      context: ./marketplace-api
+      dockerfile: Dockerfile
+    image: marketplace-api:latest
+    container_name: marketplace-api
+    restart: unless-stopped
+    environment:
+       NODE_ENV: production
+    volumes:
+       - ./marketplace-api/data:/app/data
+    networks:
+       - api2
+
+
+networks:
+  app1:
+    name: app1
+  app2:
+    name: app2
+  api1:
+    name: api1
+  api2:
+    name: api2
